@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Classroom Pass System</title>
+  https://unpkg.com/react@18/umd/react.development.js>
+  https://unpkg.com/react-dom@18/umd/react-dom.development.jsscript>
+  https://unpkg.com/babel-standalone@6/babel.min.js>
+  https://cdn.tailwindcss.com
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+
+// ✅ PASTE YOUR GOOGLE SCRIPT URL HERE
+const API_URL = "https://script.google.com/macros/s/AKfycbxxxxxx/exec";
+
+const TEACHER_PIN = "1234";
+
+function App() {
+
+  const [view, setView] = React.useState("student");
+  const [unlocked, setUnlocked] = React.useState(false);
+  const [pin, setPin] = React.useState("");
+
+  const [students, setStudents] = React.useState([]);
+  const [history, setHistory] = React.useState([]);
+  const [active, setActive] = React.useState(null);
+
+  const [name, setName] = React.useState("");
+  const [id, setId] = React.useState("");
+  const [bulk, setBulk] = React.useState("");
+
+  // ✅ Load data from Google Sheets
+  const loadData = () => {
+    fetch(API_URL)
+      .then(r => r.json())
+      .then(data => {
+        setStudents(data.students?.slice(1) || []);
+        setHistory(data.history?.slice(1) || []);
+      });
+  };
+
+  React.useEffect(loadData, []);
+
+  // ✅ Sign Out
+  const signOut = () => {
+    const s = students.find(x => x[0] === name && x[1] === id);
+    if (!s) return alert("Student not found");
+    if (active) return alert("Only one student allowed out");
+
+    setActive(s);
+
+    fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        type:"history",
+        name:s[0],
+        action:"OUT",
+        pass:"Restroom",
+        time:new Date().toLocaleString()
+      })
+    });
+
+    setTimeout(loadData, 500);
+  };
+
+  // ✅ Sign In
+  const signIn = () => {
+    fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        type:"history",
+        name:active[0],
+        action:"IN",
+        pass:"Restroom",
+        time:new Date().toLocaleString()
+      })
+    });
+
+    setActive(null);
+    setTimeout(loadData, 500);
+  };
+
+  // ✅ Bulk Add Students
+  const addStudents = () => {
+    const lines = bulk.split("\n");
+
+    lines.forEach(line => {
+      const [n,i] = line.split(",");
+      fetch(API_URL, {
+        method:"POST",
+        body:JSON.stringify({
+          type:"student",
+          name:n?.trim(),
+          id:i?.trim(),
+          pass:"Restroom",
+          usage:0
+        })
+      });
+    });
+
+    setBulk("");
+    setTimeout(loadData, 1000);
+  };
+
+  const unlock = () => {
+    if (pin === TEACHER_PIN) setUnlocked(true);
+    else alert("Incorrect PIN");
+  };
+
+  const bg = active ? "bg-red-500" : "bg-green-500";
+
+  return (
+    <div className={`min-h-screen ${bg} p-6`}>
+
+      <div className="flex gap-2 mb-4">
+        <button className="bg-white px-3 py-2" onClick={()=>setView("student")}>Student</button>
+        <button className="bg-white px-3 py-2" onClick={()=>setView("teacher")}>Teacher</button>
+        <button className="bg-white px-3 py-2" onClick={loadData}>Refresh</button>
+      </div>
+
+      {view === "student" && (
+        <div className="max-w-md mx-auto bg-white p-4 rounded shadow">
+          <h2 className="text-xl font-bold mb-2">Student Sign Out</h2>
+
+          {!active ? (
+            <>
+              <input className="w-full p-2 border mb-2"
+                placeholder="Name"
+                onChange={e=>setName(e.target.value)} />
+
+              <input className="w-full p-2 border mb-2"
+                placeholder="ID"
+                onChange={e=>setId(e.target.value)} />
+
+              <button className="w-full bg-blue-500 text-white p-2"
+                onClick={signOut}>Sign Out</button>
+            </>
+          ) : (
+            <>
+              <p className="text-lg">{active[0]} is out</p>
+              <button className="w-full mt-2 bg-green-600 text-white p-2"
+                onClick={signIn}>Return</button>
+            </>
+          )}
+        </div>
+      )}
+
+      {view === "teacher" && (
+        <div className="max-w-xl mx-auto bg-white p-4 rounded shadow">
+
+          {!unlocked ? (
+            <>
+              <h2 className="text-lg">Enter PIN</h2>
+              <input className="w-full p-2 border"
+                onChange={e=>setPin(e.target.value)} />
+              <button className="mt-2 bg-blue-500 text-white p-2"
+                onClick={unlock}>Unlock</button>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-bold mb-3">Teacher Dashboard</h2>
+
+              <textarea className="w-full p-2 border mb-2"
+                rows="4"
+                placeholder="Name,ID per line"
+                value={bulk}
+                onChange={e=>setBulk(e.target.value)} />
+
+              <button className="bg-blue-600 text-white p-2 mb-4"
+                onClick={addStudents}>
+                Import Students
+              </button>
+
+              <div>
+                <h3 className="font-semibold">Students</h3>
+                {students.map((s,i)=>(
+                  <p key={i}>{s[0]} ({s[1]})</p>
+                ))}
+              </div>
+
+              <div className="mt-4">
+                <h3 className="font-semibold">Recent Activity</h3>
+                {history.slice(0,10).map((h,i)=>(
+                  <p key={i}>{h[0]} {h[1]} ({h[2]})</p>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+
+</script>
+</body>
+</html>
